@@ -1,202 +1,150 @@
-<p align="center">
-  <img src="assets/roserag-logo.png" width="300">
-</p>
+# ROSERAG
 
-<h1 align="center">ROSERAG</h1>
+**Retrieve · Reason · Respond**
 
-<p align="center">Retrieve · Reason · Respond</p>
+ROSERAG is an institutional knowledge and research assistant platform. It combines document ingestion, semantic retrieval and LLM-assisted responses so users can explore an organisation's own knowledge base with supporting source material.
 
-<p align="center">Academic-Grade Open Source Retrieval-Augmented Generation</p>
+The repository contains a FastAPI service, a Next.js web platform, a Qdrant vector database and a Redis service, orchestrated with Docker Compose.
 
-<p align="center">Your Knowledge. Your AI.</p>
-
----
-
-## Vision
-
-ROSERAG is an **Institutional Knowledge Operating System (IKOS)** — not a chatbot, but infrastructure. It transforms unstructured academic content into a verifiable, searchable, and governable intelligence layer for universities, research institutions, governments, and knowledge-intensive organizations.
-
-> DSpace stores documents. ROSERAG operationalizes knowledge.
-
----
+> **Project status:** active development. The repository includes application components and deployment workflows, but production readiness, security controls and end-to-end behaviour should be independently verified for each deployment.
 
 ## Architecture
 
-```
-Institutional Content
-        │
-        ▼
-Knowledge Extraction (PyMuPDF)
-        │
-        ▼
-Semantic Representation (Ollama · nomic-embed-text)
-        │
-        ▼
-Retrieval Engine (Qdrant)
-        │
-        ▼
-Reasoning Layer (Ollama · LLaMA)
-        │
-        ▼
-Governance Layer (Source traceability · Confidence scoring)
-        │
-        ▼
-Institutional Intelligence (Academic Assistant UI)
+```mermaid
+flowchart LR
+    U[Researcher / Staff] --> UI[Next.js Platform]
+    UI --> API[FastAPI API]
+    API --> ING[Document ingestion]
+    ING --> V[(Qdrant vector store)]
+    API --> R[(Redis service)]
+    API --> LLM[LLM provider]
+    V --> API
+    LLM --> API
+    API --> UI
 ```
 
----
+See [architecture notes](docs/architecture.md) and the [security checklist](docs/security-and-operations.md).
 
-## Core Principles
+## Repository layout
 
-- **Local-first** — runs entirely on your infrastructure, no data leaves your institution
-- **Open-source** — fully auditable, extensible, and governable
-- **Academic-grade retrieval** — semantic search over institutional corpora
-- **Ollama-powered** — local LLM inference, no external API calls required
-- **User-curated knowledge** — ingest only the documents you trust
-- **Multi-interface architecture** — REST API + web UI
-- **Evidence-grounded answers** — every response cites sources with page numbers and confidence scores
-- **Audit trail** — traceable reasoning from question to document chunk
-
----
-
-## Tech Stack
-
-| Layer | Technology |
+| Path | Purpose |
 |---|---|
-| Backend | FastAPI |
-| PDF Extraction | PyMuPDF |
-| Chunking | Sliding window with sentence-boundary detection |
-| Embeddings | Ollama (`nomic-embed-text`) |
-| Vector Store | Qdrant |
-| LLM | Ollama (`llama3.2` or any model) |
-| Frontend | Vanilla JS + CSS |
-| Containerization | Docker Compose |
+| `backend/` | FastAPI application, API routers, connectors and services |
+| `platform/` | Next.js web application |
+| `ui/` | Additional UI assets/build output used by the backend's static-serving fallback |
+| `frontend/` | Legacy static frontend fallback |
+| `k8s/` | Kubernetes-related deployment material |
+| `docker-compose.yml` | Local multi-service development stack |
+| `.env.example` | Environment configuration reference |
+| `.github/workflows/` | CI, release and deployment workflows |
 
----
+## Technology
 
-## Quick Start
+- **API:** Python, FastAPI, Uvicorn and Pydantic
+- **Web platform:** Next.js, React and TypeScript
+- **Retrieval:** Qdrant and configurable embedding providers
+- **LLM providers:** local Ollama or OpenAI-compatible API configuration
+- **Supporting services:** Redis and Docker Compose
+- **Document processing:** PyMuPDF
+
+## Run locally with Docker Compose
 
 ### Prerequisites
 
-- [Ollama](https://ollama.ai) with `nomic-embed-text` and `llama3.2` pulled
-- [Docker](https://docker.com) and Docker Compose
-- Python 3.11+
+- Git
+- Docker Engine and Docker Compose plugin
+- An LLM provider configured for the deployment (local Ollama or a compatible API)
+- Sufficient memory and disk for the selected models and document collection
 
-### 1. Pull Ollama models
-
-```bash
-ollama pull nomic-embed-text
-ollama pull llama3.2
-```
-
-### 2. Configure environment
+### 1. Clone and configure
 
 ```bash
+git clone https://github.com/wgmasvix-hue/ROSERAG.git
+cd ROSERAG
 cp .env.example .env
-# Edit .env as needed
 ```
 
-### 3. Start with Docker Compose
+Edit `.env`. Never commit real API keys or credentials.
+
+### 2. Start the services
 
 ```bash
-docker compose up
+docker compose up --build -d
+docker compose ps
 ```
 
-Or run locally:
+### 3. Check the API and open the platform
 
 ```bash
-pip install -r requirements.txt
-uvicorn backend.app.main:app --reload --port 8000
+curl http://localhost:8000/api/health
 ```
 
-Qdrant must be running separately:
+The Compose file maps the web platform to port `3000` and the API to port `8000`. Open `http://localhost:3000` in a browser.
+
+For local Ollama use, ensure Ollama is reachable from the backend container at the configured `OLLAMA_BASE_URL`. The current Compose file points to `host.docker.internal:11434`; Linux hosts may need an explicit host-gateway mapping. See [architecture and troubleshooting](docs/architecture.md).
+
+### Useful commands
+
 ```bash
-docker run -p 6333:6333 qdrant/qdrant
+docker compose logs -f backend
+docker compose logs -f platform
+docker compose ps
+docker compose down
 ```
 
-### 4. Open the UI
+Qdrant and Redis data use named Docker volumes. Review backup and restore procedures before using the stack for valuable institutional content.
 
-Navigate to `http://localhost:8000`
+## API surface
 
----
+The FastAPI application registers routers for document management, search, chat, ask, history, analytics, graph, copilot, DSpace bridge, drive and collections.
 
-## API Reference
+- Health check: `GET /api/health`
+- Configuration: `GET /api/config`
+- Interactive API schema: `/docs` (FastAPI Swagger UI, when enabled)
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/documents/upload` | Upload and ingest a PDF |
-| `GET`  | `/api/documents` | List all ingested documents |
-| `DELETE` | `/api/documents/{id}` | Remove a document and its chunks |
-| `POST` | `/api/search` | Semantic search over the knowledge base |
-| `POST` | `/api/chat` | Evidence-grounded RAG chat |
-| `GET`  | `/api/health` | Health check |
+Use the running OpenAPI schema as the authoritative reference for request and response models; route contracts may evolve during development.
 
-### Chat request
+## Configuration
 
-```json
-{
-  "message": "What strategies improve resilience among smallholder farmers?",
-  "history": [],
-  "top_k": 5
-}
-```
+Start with [`.env.example`](.env.example). Important settings include:
 
-### Chat response
+- `LLM_PROVIDER`: local Ollama or compatible cloud API mode
+- `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBED_MODEL`
+- `LLM_API_KEY`, `LLM_API_BASE`, `CHAT_MODEL`
+- `EMBED_API_KEY`, `EMBED_API_BASE`, `EMBED_MODEL`
+- `QDRANT_HOST`, `QDRANT_PORT`, `QDRANT_API_KEY`
+- `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`
 
-```json
-{
-  "answer": "Based on the institutional documents...",
-  "sources": [
-    {
-      "document": "food_security_report.pdf",
-      "page": 12,
-      "excerpt": "Smallholder resilience is improved by...",
-      "score": 0.91
-    }
-  ],
-  "confidence": 0.87,
-  "retrieved_chunks": 5
-}
-```
+## Security and production deployment
 
----
+The current Compose file publishes service ports for development convenience. Before exposing an instance to the internet:
+
+1. Put the web platform and API behind a TLS-terminating reverse proxy.
+2. Restrict Qdrant and Redis to private/internal access; do not expose their ports publicly.
+3. Restrict API access and configure explicit CORS origins instead of wildcard origins.
+4. Store provider keys in deployment secrets, not in Git.
+5. Configure authentication and authorisation appropriate to the institution.
+6. Back up the vector database and uploaded source documents, and test restoration.
+7. Review CI deployment secrets and approval gates before enabling automatic deployment.
+
+See [Security and operations](docs/security-and-operations.md).
+
+## CI/CD
+
+The repository includes GitHub Actions workflows for validation, container image publishing and deployment. A workflow file is configuration, not proof that a pipeline has passed. Check the [Actions tab](https://github.com/wgmasvix-hue/ROSERAG/actions) for current run results before relying on a release.
 
 ## Roadmap
 
-- [x] FastAPI backend
-- [x] Document API (upload / list / delete)
-- [x] PDF ingestion (PyMuPDF)
-- [x] Chunking engine (sliding window + sentence boundaries)
-- [x] Ollama embeddings (`nomic-embed-text`)
-- [x] Qdrant vector store
-- [x] Semantic search
-- [x] Academic Assistant UI
-- [x] Source citations with page numbers
-- [x] Confidence scoring
-- [ ] DSpace integration
-- [ ] Knowledge graph layer
-- [ ] Multi-user authentication
-- [ ] Audit trail persistence
-- [ ] Research analytics dashboard
-- [ ] National knowledge fabric federation
+The project points toward stronger repository integrations, knowledge graph capabilities, multi-user access controls, persistent audit history and research analytics. Treat these as roadmap items unless implementation and tests demonstrate otherwise.
 
----
+## Contributing
 
-## The Problem ROSERAG Solves
-
-Universities already have repositories — DSpace, Koha, Greenstone. These excel at **storage, cataloguing, and preservation**. They do not excel at **understanding, reasoning, synthesis, or decision support**.
-
-ROSERAG is Generation 3 institutional infrastructure:
-
-| Generation | Capability | Example |
-|---|---|---|
-| 1 | Repository | DSpace, Greenstone |
-| 2 | Discovery | Library discovery layers |
-| 3 | Knowledge Intelligence | **ROSERAG** |
-| 4 | Institutional OS | Future ROSERAG |
-
----
+1. Open an issue describing the problem or proposed change.
+2. Create a feature branch.
+3. Include tests or reproducible validation steps where practical.
+4. Update documentation when behaviour, configuration or deployment steps change.
+5. Open a pull request with a concise summary and verification notes.
 
 ## License
 
-MIT
+See the repository's [LICENSE](LICENSE) file for the operative terms.
