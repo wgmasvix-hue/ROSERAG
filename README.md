@@ -147,4 +147,4 @@ The project points toward stronger repository integrations, knowledge graph capa
 
 ## License
 
-See the repository's [LICENSE](LICENSE) file for the operative terms.
+A `LICENSE` file is not currently present in this repository. The project owner should select and add an explicit open-source license before inviting reuse or external contributions.
